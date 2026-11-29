@@ -11,8 +11,8 @@ strategy:
 
 image:
   repository: asia-southeast1-docker.pkg.dev/vincent-mini-apps-project/league-repository/league-service
-  tag: "0.10.1"
-  digest: sha256:e6b8f5f9a646cc4b757de69298ee8766d4919174bdb80a800e5dd801ed524342
+  tag: "0.10.2"
+  digest: sha256:c6356414acfe550fa8c5a4987d89d5b94945bd8801e96d1b0a8241bf644bdab9
 
 containerPort: 9200
 
