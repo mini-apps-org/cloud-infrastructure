@@ -117,3 +117,36 @@ HEALTH_URL ?= $(HEALTH_URL_$(SVC))
 .PHONY: health
 health: ## curl /api/v1/health on HEALTH_URL
 	@curl -fsS '$(HEALTH_URL)/api/v1/health'; printf '\n'
+
+# Park league-cluster between working sessions to cut cost. Always league,
+# whatever SVC is, and no check-context: gcloud addresses the cluster by name,
+# and the one kubectl call pins --context itself.
+#
+# Order is load-bearing. The app reaches Cloud SQL through the cloud-sql-proxy
+# sidecar, so it goes down before the DB and comes up after it -- otherwise the
+# pod crash-loops until the instance is RUNNABLE. `sql instances patch` blocks
+# until the operation finishes, which is what makes the up order hold.
+#
+# Down stops the node (~$8/mo, spot) and Cloud SQL compute (the bulk). The GKE
+# management fee, the Ingress forwarding rule, the static IP and SQL storage
+# keep billing; nothing is deleted. While down, be.mvip-league.com and
+# monitoring.mvip-league.com return 502.
+PROJECT        := vincent-mini-apps-project
+LEAGUE_POOL    := gcloud container clusters resize league-cluster --node-pool default-pool \
+                    --zone $(ZONE) --project $(PROJECT) --quiet --num-nodes
+LEAGUE_SQL     := gcloud sql instances patch league-app-instance \
+                    --project $(PROJECT) --quiet --activation-policy
+LEAGUE_CONTEXT := gke_$(PROJECT)_$(ZONE)_league-cluster
+
+.PHONY: league-down
+league-down: ## Stop league: node pool -> 0, then Cloud SQL
+	$(LEAGUE_POOL) 0
+	$(LEAGUE_SQL) NEVER
+
+# Spot capacity can be briefly unavailable; if the resize fails, rerun later.
+.PHONY: league-up
+league-up: ## Start league: Cloud SQL, then node pool -> 1, wait, health
+	$(LEAGUE_SQL) ALWAYS
+	$(LEAGUE_POOL) 1
+	kubectl --context $(LEAGUE_CONTEXT) -n league rollout status deploy/league-service --timeout=10m
+	@curl -fsS '$(HEALTH_URL_league)/api/v1/health'; printf '\n'
