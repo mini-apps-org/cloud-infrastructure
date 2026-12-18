@@ -1,3 +1,7 @@
+# 2026-12-18
+
+- feat(config): add the backup init cluster for league server
+
 # 2026-12-07
 
 - feat(league): deploy tag `0.13.0`
