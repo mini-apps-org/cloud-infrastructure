@@ -6,3 +6,4 @@ key.json
 .DS_Store
 
 cmd/load-secret.sh
+/league-cluster-backup*

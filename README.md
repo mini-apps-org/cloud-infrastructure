@@ -42,7 +42,7 @@ Per service:
 | --- | --- |
 | `auth-service` | [prerequisites.md](docs/auth-service/prerequisites.md) (state, parameters, **open issues**) · [deploy.md](docs/auth-service/deploy.md) |
 | `recommendations-service` | [prerequisites.md](docs/recommendations-service/prerequisites.md) · [deploy.md](docs/recommendations-service/deploy.md) · [cpu-capacity-options.md](docs/recommendations-service/cpu-capacity-options.md) |
-| `league-service` | [prerequisites.md](docs/league-service/prerequisites.md) — the 14-item checklist before a first apply · [grafana.md](docs/league-service/grafana.md) · [grafana-public-access.md](docs/league-service/grafana-public-access.md) · [grafana-loki.md](docs/league-service/grafana-loki.md) · [cloud-logging.md](docs/league-service/cloud-logging.md) |
+| `league-service` | [prerequisites.md](docs/league-service/prerequisites.md) — the 14-item checklist before a first apply · [grafana.md](docs/league-service/grafana.md) · [grafana-public-access.md](docs/league-service/grafana-public-access.md) · [grafana-loki.md](docs/league-service/grafana-loki.md) · [cloud-logging.md](docs/league-service/cloud-logging.md) · [rebuild-cluster.md](docs/league-service/rebuild-cluster.md) — delete and restore the cluster |
 
 ### What is still open
 
