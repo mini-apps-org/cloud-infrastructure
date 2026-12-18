@@ -7,3 +7,13 @@ key.json
 
 cmd/load-secret.sh
 /league-cluster-backup*
+/plans
+# Terraform: providers cache, local state, and variable files (they can hold
+# IPs or secrets). .terraform.lock.hcl IS committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
