@@ -15,3 +15,14 @@ variable "zone" {
   type        = string
   default     = "asia-southeast1-a"
 }
+
+variable "name_cluster" {
+  description = "Name of league's GKE cluster. The Makefile, CI and docs hard-code league-cluster: change them together."
+  type        = string
+  default     = "league-cluster"
+}
+
+variable "authorized_cidrs" {
+  description = "CIDRs allowed to reach the control plane's IP endpoint (your home IP as x.x.x.x/32). Set in the git-ignored terraform.tfvars."
+  type        = list(string)
+}
