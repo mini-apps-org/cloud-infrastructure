@@ -64,7 +64,7 @@ gcloud projects add-iam-policy-binding "$PROJECT" \
 # --------------------------------------------------
 
 # Adds cloud-infrastructure to the condition and attribute.repo_ref to the
-# mapping. Both come from wif-config.sh, shared with quick-deploy.sh.
+# mapping. Both come from wif-config.sh.
 gcloud iam workload-identity-pools providers update-oidc "$PROVIDER_ID" \
     --project="$PROJECT" \
     --location="global" \

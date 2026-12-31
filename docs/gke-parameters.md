@@ -7,9 +7,12 @@ Three services, same shape, different values — and, since league moved to a cl
 | | `auth-service` | `recommendations-service` | `league-service` |
 | --- | --- | --- | --- |
 | State | live | live | **reserved, not deployed** |
-| Cluster | `vincent-cluster` | `vincent-cluster` | `league-cluster` **(to create)** |
+| Cluster | `vincent-cluster` | `vincent-cluster` | `league-cluster` **(Terraform)** |
 | Source repo | `../auth-be` | `../recommendations-be` | `../../league/league-be` |
 | Values | `helm/values/auth.yaml` | `helm/values/recommendations.yaml` | `helm/values/league.yaml` |
+
+**For league, `terraform/league` is the source of truth** for every cloud resource marked
+**(Terraform)** below. Where a value here and a `.tf` file disagree, the `.tf` file wins.
 
 ---
 
@@ -42,7 +45,7 @@ annotation and GSA binding in this repo is inert.
 | State | live | **not created yet** (verified 2026-11-06) |
 
 Creating the missing one: the command, with our values, is in
-[league-service/prerequisites.md §2](./league-service/prerequisites.md#2-the-cluster); what each
+[league-service/infrastructure.md](./league-service/infrastructure.md) (Terraform); what each
 flag actually does is [cluster-creation.md](./cluster-creation.md).
 
 The node pool name differs for a dull reason: `gcloud container clusters create` has no flag to
@@ -58,11 +61,11 @@ cluster expected for that `SVC` and refuses to run on a mismatch (§10).
 
 | Parameter | auth | recommendations | league |
 | --- | --- | --- | --- |
-| Instance | `recommendations-app-instance` | `recommendations-app-instance` | `league-app-instance` **(to create)** |
-| Tier | `db-perf-optimized-N-8` (Enterprise Plus) | same instance | `db-g1-small` (Enterprise) suggested |
+| Instance | `recommendations-app-instance` | `recommendations-app-instance` | `league-app-instance` **(Terraform)** |
+| Tier | `db-perf-optimized-N-8` (Enterprise Plus) | same instance | `db-g1-small` (Enterprise), zonal, backups off — `terraform/league/sql.tf` |
 | Version | POSTGRES_18 | POSTGRES_18 | POSTGRES_18 |
 | Connection name | `…:asia-southeast1:recommendations-app-instance` | same | `…:asia-southeast1:league-app-instance` |
-| Database | `recommendations-backend` | `recommendations-backend` | `league-backend` **(to create)** |
+| Database | `recommendations-backend` | `recommendations-backend` | `league-backend` **(Terraform)** |
 | `postgres` password | already set | already set | **must be set** — a new instance has none |
 
 auth and recommendations share one instance; league gets its own. Note the tier gap deliberately:
@@ -83,12 +86,12 @@ to arrange: the proxy dials the instance's public IP using the Cloud SQL Admin A
 | Namespace | `auth` | `recommendations` | `league` |
 | Deployment / Service | `auth-service` | `recommendations-service` | `league-service` |
 | KSA | `auth-service` | `recommendations-service` | `league-service` |
-| GSA | `auth-sql@…` | `recommendations-sql@…` | `league-sql@…` **(to create)** |
+| GSA | `auth-sql@…` | `recommendations-sql@…` | `league-sql@…` **(Terraform)** |
 | GSA role | `roles/cloudsql.client` | same | same |
-| AR repository | `auth-repository` | `recommendations-repository` | `league-repository` **(to create)** |
+| AR repository | `auth-repository` | `recommendations-repository` | `league-repository` **(Terraform)** |
 | ConfigMap | `auth-service-config` | `recommendations-service-config` | `league-service-config` |
-| Secret | `auth-service-secrets` | `recommendations-service-secrets` | `league-service-secrets` **(to create)** |
-| TLS secret | `auth-service-origin-tls` | `recommendations-service-origin-tls` | `league-service-origin-tls` **(to create)** |
+| Secret | `auth-service-secrets` | `recommendations-service-secrets` | `league-service-secrets` **(by hand)** |
+| TLS secret | `auth-service-origin-tls` | `recommendations-service-origin-tls` | `league-service-origin-tls` **(by hand)** |
 
 One GSA per service, never shared: a future grant to one must not widen the others.
 
@@ -109,7 +112,7 @@ Cloud SQL rejects it.
 | Container port | 9999 | 9998 | 9200 |
 | Service type | ClusterIP | ClusterIP | ClusterIP |
 | Service port | 80 → `http` | 80 → `http` | 80 → `http` |
-| Global static IP | `auth-service-ip` | `recommendations-service-ip` | `league-service-ip` **(to reserve)** |
+| Global static IP | `auth-service-ip` | `recommendations-service-ip` | `league-service-ip` **(Terraform)** |
 | Health path | `/api/v1/health` | `/api/v1/health` | `/api/v1/health` |
 
 Shared Ingress settings:
@@ -235,7 +238,7 @@ initContainer is rejected and the app never starts.
 | `DB_HOST` | `127.0.0.1` | `127.0.0.1` | `127.0.0.1` |
 | `DB_PORT` | `5432` | `5432` | `5432` |
 | `DB_USER` | `postgres` | `postgres` | `postgres` |
-| `DB_NAME` | `recommendations-backend` | `recommendations-backend` | `league-backend` **(to create)** |
+| `DB_NAME` | `recommendations-backend` | `recommendations-backend` | `league-backend` **(Terraform)** |
 | `DB_SSLMODE` | `disable` | `disable` | `disable` |
 | `BASE_URL` | `https://auth.vincentn.dev` | `https://recommendations-be.vincentn.dev` | `https://be.mvip-league.com` |
 | `FRONTEND_URL` | `http://localhost:5173` ⚠️ | `http://localhost:5173` ⚠️ | `http://localhost:5173` ⚠️ |

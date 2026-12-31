@@ -1,10 +1,8 @@
 #!/bin/bash
 # Single source of truth for the GitHub Actions OIDC provider
-# (github-pool/github-provider). Sourced by quick-deploy.sh and
-# setup-cd-access.sh: both run `providers update-oidc`, which REPLACES the
-# condition and the mapping, so two copies drifting apart means whichever
-# script ran last silently wins -- that is how a stale repository owner once
-# ended up in quick-deploy.sh.
+# (github-pool/github-provider), used by auth and recommendations. Sourced by
+# setup-cd-access.sh, whose `providers update-oidc` REPLACES the condition and
+# the mapping. league has its own pool in terraform/league/ci.tf.
 
 export GITHUB_ORG="mini-apps-org"
 export POOL_ID="github-pool"

@@ -73,25 +73,16 @@ but its `/metrics` doesn't answer.
 One for the data source syncer (reads metrics), one for Grafana (reads logs). Workload Identity
 binds each to a Kubernetes service account in `monitoring`.
 
-```bash
-SYNC=grafana-gmp-syncer@${PROJECT_ID}.iam.gserviceaccount.com
-LOGS=grafana-logs-reader@${PROJECT_ID}.iam.gserviceaccount.com
+Both are managed in [`terraform/league/monitoring-iam.tf`](../../terraform/league/monitoring-iam.tf)
+and created by `make tf-apply STACK=league`:
 
-gcloud iam service-accounts create grafana-gmp-syncer --project ${PROJECT_ID}
-gcloud iam service-accounts create grafana-logs-reader --project ${PROJECT_ID}
+| GSA | Project roles | Workload Identity for KSA |
+| --- | --- | --- |
+| `grafana-gmp-syncer` | `monitoring.viewer`, `iam.serviceAccountTokenCreator` | `monitoring/default` |
+| `grafana-logs-reader` | `logging.viewer` | `monitoring/grafana` |
 
-for role in roles/monitoring.viewer roles/iam.serviceAccountTokenCreator; do
-  gcloud projects add-iam-policy-binding ${PROJECT_ID} \
-    --member=serviceAccount:${SYNC} --role=${role} --condition=None
-done
-gcloud projects add-iam-policy-binding ${PROJECT_ID} \
-  --member=serviceAccount:${LOGS} --role=roles/logging.viewer --condition=None
-
-gcloud iam service-accounts add-iam-policy-binding ${SYNC} --role=roles/iam.workloadIdentityUser \
-  --member="serviceAccount:${PROJECT_ID}.svc.id.goog[monitoring/default]"
-gcloud iam service-accounts add-iam-policy-binding ${LOGS} --role=roles/iam.workloadIdentityUser \
-  --member="serviceAccount:${PROJECT_ID}.svc.id.goog[monitoring/grafana]"
-```
+Below, `SYNC` is `grafana-gmp-syncer@${PROJECT_ID}.iam.gserviceaccount.com` (the
+`grafana_gmp_syncer_gsa` output).
 
 ---
 

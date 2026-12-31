@@ -152,8 +152,7 @@ cloud-infrastructure/
 │       └── league.yaml
 ├── cmd/
 │   ├── wif-config.sh                OIDC provider condition + mapping, shared
-│   ├── setup-cd-access.sh           deployer identity + DNS endpoint (§9)
-│   └── quick-deploy.sh              league preflight, uses wif-config.sh
+│   └── setup-cd-access.sh           deployer identity + DNS endpoint (§9)
 └── .github/
     └── workflows/
         ├── validate.yaml            PRs: lint + render, no credentials
@@ -333,7 +332,7 @@ with `cancel-in-progress: false`, Helm pinned to `v4.3.1`.
 
 No `--create-namespace`: the Secrets step fails first on a namespace
 that does not exist, and a first-ever deploy needs its Secrets created by
-hand anyway (`docs/league-service/prerequisites.md` §4–5).
+hand anyway (`docs/league-service/infrastructure.md` Step 8).
 
 Every action is pinned to a commit SHA, with the tag in a comment —
 `actions/checkout` v4.4.0 and `google-github-actions/auth` v2.1.13 (same as
