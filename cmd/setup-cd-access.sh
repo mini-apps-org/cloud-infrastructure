@@ -19,7 +19,8 @@ export PROJECT_NUMBER
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 
 export ZONE="asia-southeast1-a"
-CLUSTERS=("vincent-cluster" "league-cluster")
+# league-cluster's DNS endpoint and deployer are in terraform/league.
+CLUSTERS=("vincent-cluster")
 
 export DEPLOYER_NAME="gke-deployer"
 export DEPLOYER="${DEPLOYER_NAME}@${PROJECT}.iam.gserviceaccount.com"
@@ -100,6 +101,6 @@ echo "CD access configured for ${DEPLOYER}."
 echo
 echo "Prove the path from this machine (needs roles/iam.serviceAccountTokenCreator"
 echo "on ${DEPLOYER} for your own account):"
-echo "  gcloud container clusters get-credentials league-cluster --zone ${ZONE} \\"
+echo "  gcloud container clusters get-credentials vincent-cluster --zone ${ZONE} \\"
 echo "    --dns-endpoint --impersonate-service-account=${DEPLOYER}"
-echo "  kubectl -n league get deploy"
+echo "  kubectl -n recommendations get deploy"

@@ -1,0 +1,51 @@
+# What league-deployer (terraform/league/ci.tf) may do on league-cluster:
+# deploy the chart into `league`, nothing else. Its IAM role
+# (container.clusterViewer) grants no workload rights on its own.
+#
+# Apply with your own admin access once the namespace exists, before the
+# first CI deploy:
+#   kubectl apply -f k8s/deployer-rbac/league.yaml
+#
+# Secrets need write access because Helm stores release history in them;
+# that also lets the deployer read the app's Secrets in this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: league-deployer
+  namespace: league
+rules:
+  # What the chart creates, plus Helm's release Secrets.
+  - apiGroups: [""]
+    resources: [configmaps, services, serviceaccounts, secrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [monitoring.googleapis.com]
+    resources: [podmonitorings]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Read-only: `helm --wait` and `kubectl rollout status`.
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: league-deployer
+  namespace: league
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: league-deployer
+subjects:
+  # GKE maps a Google service account to a Kubernetes User named by its email.
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: league-deployer@vincent-mini-apps-project.iam.gserviceaccount.com

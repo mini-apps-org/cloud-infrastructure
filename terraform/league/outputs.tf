@@ -18,6 +18,21 @@ output "grafana_gmp_syncer_gsa" {
   value       = google_service_account.grafana_gmp_syncer.email
 }
 
+output "workload_identity_provider" {
+  description = "workload_identity_provider for deploy-league.yaml and league-be's release.yml."
+  value       = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "builder_sa" {
+  description = "service_account for league-be's release.yml."
+  value       = google_service_account.builder.email
+}
+
+output "deployer_sa" {
+  description = "service_account for deploy-league.yaml."
+  value       = google_service_account.deployer.email
+}
+
 output "grafana_logs_reader_gsa" {
   description = "GSA annotated on KSA monitoring/grafana."
   value       = google_service_account.grafana_logs_reader.email
