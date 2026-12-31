@@ -90,3 +90,16 @@ resource "google_sql_database_instance" "league" {
     ignore_changes = [settings[0].activation_policy]
   }
 }
+
+# league's data. Imported once the instance was running (the API refuses to
+# read databases on a stopped instance). Destroying it drops the data.
+resource "google_sql_database" "league_backend" {
+  name      = "league-backend"
+  instance  = google_sql_database_instance.league.name
+  charset   = "UTF8"
+  collation = "en_US.UTF8"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
