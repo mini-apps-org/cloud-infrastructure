@@ -44,12 +44,13 @@ if ! gcloud iam service-accounts describe "$DEPLOYER" \
         --display-name="cloud-infrastructure deployments"
 fi
 
-# container.developer: manage workloads on both clusters, which helm needs
-# (including the Secrets it stores release history in). Project-wide --
-# narrow to clusterViewer + per-namespace RBAC before others get merge rights.
+# container.clusterViewer: get + connect (get-credentials, the DNS endpoint),
+# no workload rights. Those come from k8s/deployer-rbac/vincent-cluster.yaml (§5),
+# so the deployer can touch auth and recommendations and nothing on
+# league-cluster.
 gcloud projects add-iam-policy-binding "$PROJECT" \
     --member="serviceAccount:${DEPLOYER}" \
-    --role="roles/container.developer" \
+    --role="roles/container.clusterViewer" \
     --condition=None >/dev/null
 
 # artifactregistry.reader: the tag -> digest check before helm runs.
@@ -83,8 +84,8 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" \
 
 # GitHub-hosted runners are never inside the IP allowlist, and kubectl HANGS
 # rather than failing against it. The DNS endpoint is authorized by IAM
-# (container.developer above) instead of source IP. No node restart; the IP
-# endpoint and its allowlist are unchanged.
+# (container.clusterViewer above) instead of source IP. No node restart; the
+# IP endpoint and its allowlist are unchanged.
 for cluster in "${CLUSTERS[@]}"; do
     enabled="$(gcloud container clusters describe "$cluster" \
         --zone="$ZONE" --project="$PROJECT" \
@@ -96,6 +97,42 @@ for cluster in "${CLUSTERS[@]}"; do
             --enable-dns-access
     fi
 done
+
+# --------------------------------------------------
+# 5. Namespace RBAC, then drop container.developer
+# --------------------------------------------------
+
+# Order matters: the RBAC must exist before the project-wide role goes, or
+# the next auth/recommendations deploy fails with Forbidden. A throwaway
+# kubeconfig keeps your current context untouched; applied with your own
+# admin access.
+KUBECONFIG="$(mktemp)"
+export KUBECONFIG
+trap 'rm -f "$KUBECONFIG"' EXIT
+
+gcloud container clusters get-credentials vincent-cluster \
+    --zone="$ZONE" --project="$PROJECT" --dns-endpoint >/dev/null
+kubectl apply -f "$SCRIPT_DIR/../k8s/deployer-rbac/vincent-cluster.yaml"
+
+for ns in auth recommendations; do
+    [ "$(kubectl auth can-i create deployments -n "$ns" --as="$DEPLOYER")" = "yes" ] || {
+        echo "RBAC for ${DEPLOYER} in ${ns} did not take; keeping container.developer." >&2
+        exit 1
+    }
+done
+
+# Pre-RBAC grant: project-wide, so it also covered league-cluster.
+has_developer="$(gcloud projects get-iam-policy "$PROJECT" \
+    --flatten='bindings[].members' \
+    --filter="bindings.role=roles/container.developer AND bindings.members=serviceAccount:${DEPLOYER}" \
+    --format='value(bindings.role)')"
+
+if [ -n "$has_developer" ]; then
+    gcloud projects remove-iam-policy-binding "$PROJECT" \
+        --member="serviceAccount:${DEPLOYER}" \
+        --role="roles/container.developer" \
+        --condition=None >/dev/null
+fi
 
 echo "CD access configured for ${DEPLOYER}."
 echo
