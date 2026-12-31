@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - "helm/**"
+      - "terraform/**"
       - ".github/workflows/**"
 
 # No id-token: this workflow cannot get GCP credentials, so it cannot deploy.
@@ -45,3 +46,33 @@ jobs:
         run: |
           d=$(yq '.image.digest' "$VALUES")
           [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error file=$VALUES::bad image.digest: $d"; exit 1; }
+
+  # No plan: that needs GCP credentials. init without the
+  # backend + validate catches syntax and type errors with none.
+  terraform:
+    name: Terraform (${{ matrix.stack }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [league, shared]
+    defaults:
+      run:
+        working-directory: terraform/${{ matrix.stack }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.4.0
+
+      # Same version as local applies, so fmt rules and the lock file agree.
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3.1.2
+        with:
+          terraform_version: 1.17.3
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+
+      - name: Init and validate
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
