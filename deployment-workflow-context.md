@@ -152,8 +152,7 @@ cloud-infrastructure/
 │       └── league.yaml
 ├── cmd/
 │   ├── wif-config.sh                OIDC provider condition + mapping, shared
-│   ├── setup-cd-access.sh           deployer identity + DNS endpoint (§9)
-│   └── quick-deploy.sh              league preflight, uses wif-config.sh
+│   └── setup-cd-access.sh           deployer identity + DNS endpoint (§9)
 └── .github/
     └── workflows/
         ├── validate.yaml            PRs: lint + render, no credentials
@@ -333,7 +332,7 @@ with `cancel-in-progress: false`, Helm pinned to `v4.3.1`.
 
 No `--create-namespace`: the Secrets step fails first on a namespace
 that does not exist, and a first-ever deploy needs its Secrets created by
-hand anyway (`docs/league-service/prerequisites.md` §4–5).
+hand anyway (`docs/league-service/infrastructure.md` Step 8).
 
 Every action is pinned to a commit SHA, with the tag in a comment —
 `actions/checkout` v4.4.0 and `google-github-actions/auth` v2.1.13 (same as
@@ -370,15 +369,18 @@ now uses `mini-apps-org` too.
 1. creates `gke-deployer@vincent-mini-apps-project.iam.gserviceaccount.com` —
    **separate** from `github-actions`, so a compromised backend tag build
    cannot deploy and a compromised deploy cannot push images;
-2. grants it `roles/container.developer` (manage workloads on both
-   clusters, incl. Helm's release Secrets) and `roles/artifactregistry.reader`
-   (the tag→digest check);
+2. grants it `roles/container.clusterViewer` (get + connect, no workload
+   rights) and `roles/artifactregistry.reader` (the tag→digest check);
 3. updates the provider from `cmd/wif-config.sh`: adds
    `mini-apps-org/cloud-infrastructure` to the condition, and adds the
    mapping `attribute.repo_ref = assertion.repository + '@' + assertion.ref`;
 4. binds `roles/iam.workloadIdentityUser` on the deployer to
    `principalSet://…/attribute.repo_ref/mini-apps-org/cloud-infrastructure@refs/heads/master`;
-5. enables the DNS endpoint on both clusters (§9.4).
+5. enables the DNS endpoint on `vincent-cluster` (§9.4; league's is in
+   `terraform/league`);
+6. applies `k8s/deployer-rbac/vincent-cluster.yaml` (workload rights in `auth` and
+   `recommendations` only), checks it took, then removes the old
+   project-wide `roles/container.developer`.
 
 **Why `repo_ref` and not `repository`:** binding on the repository alone
 would let any workflow in `cloud-infrastructure` — including a PR branch
@@ -388,11 +390,12 @@ protection is a GitHub setting IAM never sees. Binding on
 attribute makes IAM itself require *this repo on master*. GitHub
 Environments and branch protection remain the human gate on top.
 
-`roles/container.developer` is project-wide: both clusters, all
-namespaces, including reading Secrets. Acceptable for three services and
-one operator. The tighter version is `roles/container.clusterViewer` plus a
-Kubernetes `RoleBinding` per namespace for the GSA's email; it is worth
-doing before anyone else gets merge rights.
+IAM can't scope a GKE role to one cluster, so the old project-wide
+`roles/container.developer` reached both clusters and every namespace.
+Now IAM only lets the deployer in (`clusterViewer`), and a Kubernetes
+`RoleBinding` per namespace, for the GSA's email, decides what it may
+change. It can still read Secrets in its two namespaces, because Helm
+keeps release history there.
 
 ### 9.4 Runner-to-cluster connectivity — currently blocked
 
@@ -400,7 +403,7 @@ GitHub-hosted runners come from rotating Azure ranges and will never be
 inside `171.250.163.159/32`, so `kubectl` from a runner **hangs and times
 out** — it does not return an auth error. Turn on the DNS-based endpoint
 on each cluster; it is authorized by IAM (the deployer's
-`container.developer`), and the IP allowlist does not apply to it:
+`container.clusterViewer`), and the IP allowlist does not apply to it:
 
 ``` bash
 # done by cmd/setup-cd-access.sh, skipped if already enabled
@@ -559,8 +562,6 @@ Still open:
 
 -   Should production require a GitHub Environment reviewer after merge,
     or is the PR review enough for a single-operator setup?
--   Narrow `roles/container.developer` to per-namespace RBAC now, or when
-    a second person gets merge rights?
 -   Move Secrets to Secret Manager?
 -   Add a staging environment, and if so on which cluster — neither node
     has CPU for a second copy of every service.

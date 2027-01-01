@@ -1,3 +1,13 @@
+# 2026-12-31
+
+- feat(terraform): manage league's cloud resources in `terraform/league` (cluster, Cloud SQL, static IP, registry, IAM), state in GCS
+- refactor(terraform): drop the Cloudflare provider; league's DNS and SSL settings stay in the dashboard, set by runbook Step 6
+- feat(terraform): give league its own CI identity — `league-builder` for `league-be` tag builds, `league-deployer` for `master` deploys, limited to the `league` namespace by RBAC
+- feat(ci): narrow `gke-deployer` from project-wide `container.developer` to `clusterViewer` plus RBAC in `auth` and `recommendations`, so it can no longer deploy to `league-cluster`
+- feat(ci): check Terraform formatting and config on every PR
+- docs(league): add `docs/league-service/infrastructure.md`, a step-by-step build from zero
+- refactor(config): remove `cmd/quick-deploy.sh`, league's `prerequisites.md` and `rebuild-cluster.md`, replaced by Terraform and the new runbook
+
 # 2026-12-18
 
 - feat(config): add the backup init cluster for league server

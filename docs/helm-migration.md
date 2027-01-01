@@ -137,7 +137,7 @@ kubectl -n $NS get secret $REL-secrets $REL-origin-tls
 ```
 
 If either is missing, create it the same way as before (`kubectl create secret …`, see
-`docs/<svc>/deploy.md` or `cmd/quick-deploy.sh`). Nothing about this step changes with Helm.
+`docs/<svc>/deploy.md` or `docs/league-service/infrastructure.md` Step 8). Nothing about this step changes with Helm.
 
 ### 3.3 Is the service already live?
 
@@ -252,7 +252,7 @@ Then repeat §3 for the next service.
 
 ## 4. Tooling cutover — done
 
-The Makefile, `cmd/quick-deploy.sh` and the deploy workflows already run Helm only, and `k8s/`
+The Makefile and the deploy workflows already run Helm only, and `k8s/`
 is deleted — the last commit that still has it is `1f2535c`. §3 needs neither: it uses only
 `kubectl` and `helm`.
 

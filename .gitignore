@@ -7,3 +7,20 @@ key.json
 
 cmd/load-secret.sh
 /league-cluster-backup*
+# $SECRETS in docs/league-service/infrastructure.md: DB password, origin
+# certificate and key, migrate env. Never commit.
+/secrets/
+/plans
+# Terraform: providers cache, local state, and variable files (they can hold
+# IPs or secrets). .terraform.lock.hcl IS committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+# Saved plans (terraform plan -out): they can hold secret values.
+*.tfplan
+# Local reference for rebuilding lost state (see the file's header).
+imports.tf.txt

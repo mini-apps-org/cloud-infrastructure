@@ -12,6 +12,14 @@ on:
       cluster:   # vincent-cluster | league-cluster
         type: string
         required: true
+      # league has its own identity (terraform/league/ci.tf); the defaults are
+      # the gcloud-made one auth and recommendations still use.
+      workload_identity_provider:
+        type: string
+        default: projects/225614846438/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+      service_account:
+        type: string
+        default: gke-deployer@vincent-mini-apps-project.iam.gserviceaccount.com
 
 permissions:
   contents: read
@@ -21,9 +29,6 @@ env:
   PROJECT_ID: vincent-mini-apps-project
   # Zonal clusters: a region here fails to find them.
   ZONE: asia-southeast1-a
-  WORKLOAD_IDENTITY_PROVIDER: projects/225614846438/locations/global/workloadIdentityPools/github-pool/providers/github-provider
-  # Only cloud-infrastructure@refs/heads/master may impersonate it.
-  SERVICE_ACCOUNT: gke-deployer@vincent-mini-apps-project.iam.gserviceaccount.com
   CHART: helm/mini-app-service
 
 jobs:
@@ -49,8 +54,9 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2.1.13
         with:
-          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ env.SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ inputs.workload_identity_provider }}
+          # Only cloud-infrastructure@refs/heads/master may impersonate it.
+          service_account: ${{ inputs.service_account }}
 
       # The DNS endpoint is authorized by IAM, not source IP. The IP endpoint
       # only admits one /32, and kubectl from a runner would hang against it.

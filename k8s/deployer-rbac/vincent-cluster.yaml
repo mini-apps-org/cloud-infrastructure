@@ -1,0 +1,64 @@
+# What gke-deployer (cmd/setup-cd-access.sh) may do on vincent-cluster:
+# deploy the chart into `auth` and `recommendations`, nothing else. Its IAM
+# role (container.clusterViewer) grants no workload rights on its own, so it
+# has none at all on league-cluster.
+#
+# Applied by cmd/setup-cd-access.sh before it drops container.developer.
+#
+# A ClusterRole bound by a RoleBinding grants only inside that namespace.
+# Secrets need write access because Helm stores release history in them;
+# that also lets the deployer read the app's Secrets in these namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gke-deployer
+rules:
+  # What the chart creates, plus Helm's release Secrets.
+  - apiGroups: [""]
+    resources: [configmaps, services, serviceaccounts, secrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [monitoring.googleapis.com]
+    resources: [podmonitorings]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Read-only: `helm --wait` and `kubectl rollout status`.
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gke-deployer
+  namespace: auth
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gke-deployer
+subjects:
+  # GKE maps a Google service account to a Kubernetes User named by its email.
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: gke-deployer@vincent-mini-apps-project.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gke-deployer
+  namespace: recommendations
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gke-deployer
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: gke-deployer@vincent-mini-apps-project.iam.gserviceaccount.com

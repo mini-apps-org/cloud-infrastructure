@@ -8,7 +8,7 @@ Covers three services across **two clusters**:
 | --- | --- | --- | --- | --- | --- | --- |
 | **`auth-service`** | `../auth-be` | `vincent-cluster` | `auth` | `helm/values/auth.yaml` | [docs/](docs/auth-service/prerequisites.md) | live on `https://auth.vincentn.dev` (Cloudflare + GCE Ingress) |
 | **`recommendations-service`** | `../recommendations-be` | `vincent-cluster` | `recommendations` | `helm/values/recommendations.yaml` | [docs/recommendations-service/](docs/recommendations-service/prerequisites.md) | live on `https://recommendations-be.vincentn.dev` (Cloudflare + GCE Ingress), `2/2 Running` |
-| **`league-service`** | `../../league/league-be` | `league-cluster` | `league` | `helm/values/league.yaml` | [docs/league-service/](docs/league-service/prerequisites.md) | live on `https://be.mvip-league.com` (Cloudflare + GCE Ingress), with Grafana at `monitoring.mvip-league.com` |
+| **`league-service`** | `../../league/league-be` | `league-cluster` | `league` | `helm/values/league.yaml` | [docs/league-service/](docs/league-service/infrastructure.md) | live on `https://be.mvip-league.com` (Cloudflare + GCE Ingress), with Grafana at `monitoring.mvip-league.com` |
 
 `league-service` is deliberately on a cluster of its own rather than sharing `vincent-cluster`.
 That is what unblocks it — on the shared node there was 14m of CPU free against the 75m it needs
@@ -42,7 +42,7 @@ Per service:
 | --- | --- |
 | `auth-service` | [prerequisites.md](docs/auth-service/prerequisites.md) (state, parameters, **open issues**) · [deploy.md](docs/auth-service/deploy.md) |
 | `recommendations-service` | [prerequisites.md](docs/recommendations-service/prerequisites.md) · [deploy.md](docs/recommendations-service/deploy.md) · [cpu-capacity-options.md](docs/recommendations-service/cpu-capacity-options.md) |
-| `league-service` | [prerequisites.md](docs/league-service/prerequisites.md) — the 14-item checklist before a first apply · [grafana.md](docs/league-service/grafana.md) · [grafana-public-access.md](docs/league-service/grafana-public-access.md) · [grafana-loki.md](docs/league-service/grafana-loki.md) · [cloud-logging.md](docs/league-service/cloud-logging.md) · [rebuild-cluster.md](docs/league-service/rebuild-cluster.md) — delete and restore the cluster |
+| `league-service` | [infrastructure.md](docs/league-service/infrastructure.md) — build everything from zero · [grafana.md](docs/league-service/grafana.md) · [grafana-public-access.md](docs/league-service/grafana-public-access.md) · [grafana-loki.md](docs/league-service/grafana-loki.md) · [cloud-logging.md](docs/league-service/cloud-logging.md) |
 
 ### What is still open
 
@@ -93,8 +93,29 @@ docs/
   auth-service/          prerequisites (incl. open issues) + deploy
   recommendations-service/
                          prerequisites + deploy + cpu-capacity-options
-  league-service/        prerequisites + Grafana, Loki and Cloud Logging guides
+  league-service/        from-zero build + Grafana, Loki and Cloud Logging guides
+terraform/
+  league/                league's cloud resources: cluster, Cloud SQL, static IP,
+                         registry, GSAs + IAM, its own CI identity
+  shared/                empty skeleton (state prefix reserved)
+k8s/
+  deployer-rbac/         namespace RBAC for the CI deployers (league, vincent-cluster)
 ```
+
+### Infrastructure (Terraform)
+
+league's cloud resources are code in `terraform/league`. auth and recommendations are still
+created with `gcloud`.
+
+| | |
+| --- | --- |
+| State | `gs://league-tfstate` (prefix `league`) and `gs://vincent-mini-apps-tfstate` (prefix `shared`). Created by hand, versioned |
+| Credentials | Application Default Credentials of the `personal` gcloud configuration. No key files |
+| Commands | `make tf-init` / `tf-plan` / `tf-apply STACK=league` |
+| Who applies | You, locally. CI only runs `fmt` and `validate`, with no credentials |
+| Not in Terraform | Kubernetes objects, Secrets and every secret value (they would land in state), and Cloudflare (DNS, SSL mode, Origin certificate), set by hand |
+
+From-zero build: [docs/league-service/infrastructure.md](docs/league-service/infrastructure.md).
 
 Anything shared by more than one service lives at the top of `docs/`, not duplicated per
 service.

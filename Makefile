@@ -150,3 +150,24 @@ league-up: ## Start league: Cloud SQL, then node pool -> 1, wait, health
 	$(LEAGUE_POOL) 1
 	kubectl --context $(LEAGUE_CONTEXT) -n league rollout status deploy/league-service --timeout=10m
 	@curl -fsS '$(HEALTH_URL_league)/api/v1/health'; printf '\n'
+
+# Terraform, one stack at a time: league (its cloud resources) or shared (CI
+# identity for all three services). Apply is local only -- CI just validates.
+STACK ?= league
+TF    := terraform -chdir=terraform/$(STACK)
+
+ifeq ($(wildcard terraform/$(STACK)/versions.tf),)
+  $(error unknown STACK "$(STACK)" -- try league or shared)
+endif
+
+.PHONY: tf-init
+tf-init: ## terraform init for STACK=league|shared
+	$(TF) init
+
+.PHONY: tf-plan
+tf-plan: ## terraform plan for STACK=league|shared
+	$(TF) plan
+
+.PHONY: tf-apply
+tf-apply: ## terraform apply for STACK=league|shared (asks to confirm)
+	$(TF) apply

@@ -17,6 +17,9 @@ jobs:
     with:
       service: league
       cluster: league-cluster
+      # terraform/league outputs workload_identity_provider / deployer_sa.
+      workload_identity_provider: projects/225614846438/locations/global/workloadIdentityPools/league-github-pool/providers/league-github
+      service_account: league-deployer@vincent-mini-apps-project.iam.gserviceaccount.com
     permissions:
       contents: read
       id-token: write

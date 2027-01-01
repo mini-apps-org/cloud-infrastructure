@@ -121,7 +121,7 @@ Two consequences that have already bitten this deployment:
 
 1. **No third workload will schedule.** 14m is not enough for anything. This is what pushed
    `league-service` onto a cluster of its own rather than a third namespace here
-   ([league-service/prerequisites.md](../league-service/prerequisites.md)); it is still reserved
+   ([league-service/infrastructure.md](../league-service/infrastructure.md)); it is still reserved
    config, but the reason is now that `league-cluster` and its dependencies do not exist yet,
    not CPU.
 2. **A rollout cannot run two copies of the pod at once.** This is why
