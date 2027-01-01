@@ -42,9 +42,9 @@ resource "google_sql_database_instance" "league" {
 
     # Backups off by choice (cost). PITR requires backups, so it must be off
     # too. Turning backups back on costs well under $1/month at this size.
+    # No `location`: with backups off the API drops it, so it diffs forever.
     backup_configuration {
       enabled                        = false
-      location                       = "asia"
       start_time                     = "11:00"
       point_in_time_recovery_enabled = false
 
