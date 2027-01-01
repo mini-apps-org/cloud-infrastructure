@@ -7,26 +7,30 @@ order; each one ends with a check.
 
 ## 1. What gets built
 
-Status as of 2026-12-31, from the plan's last live check: ✅ exists · 🟡 partly done · ⬜ not created.
+Status as of 2027-01-01, after the rebuild's `make tf-apply` (`make tf-plan` → `No changes.`):
+✅ exists · 🟡 partly done · ⬜ not created.
 
-| Resource | Name | Status |
-| --- | --- | --- |
-| Terraform state bucket | `gs://vincent-mini-apps-tfstate` | ✅ Exists, versioned |
-| Global static IP | `league-service-ip` | ✅ Exists (`136.110.139.203`), in Terraform state |
-| Artifact Registry | `league-repository` | ✅ Exists, in Terraform state |
-| Cloud SQL instance + database | `league-app-instance` / `league-backend` | 🟡 Both exist; instance **stopped**. Database import and tier cut (`db-custom-2-8192` → `db-g1-small`) wait for the apply |
-| GKE cluster + spot node pool | `league-cluster` / `default-pool` | ⬜ Code in `cluster.tf`, not applied |
-| App identity (Cloud SQL) | GSA `league-sql` ↔ KSA `league/league-service` | ✅ GSA + IAM exist, in Terraform state |
-| CI identity | WIF `league-github-pool/league-github`, GSAs `league-builder`, `league-deployer` | ⬜ Code in `ci.tf`, not applied |
-| Grafana identities | GSAs `grafana-gmp-syncer`, `grafana-logs-reader` | ✅ Exist, in Terraform state |
-| Cloudflare DNS + SSL | A `be.mvip-league.com` → static IP; SSL Full (strict); Always HTTPS | ✅ Live, made in the dashboard. Managed by hand, not Terraform (Step 6) |
-| `postgres` password | — | ✅ Set on the existing instance |
-| Origin certificate, OAuth client | Cloudflare Origin CA; Google OAuth web client | ✅ Exist; certificate backed up |
-| Container image | `league-service:<tag>` | ✅ `0.13.0` pinned in `helm/values/league.yaml` |
-| Namespace, Secrets, deployer RBAC | `league`, `league-service-secrets`, `league-service-origin-tls`, Role `league-deployer` | ⬜ No cluster; Secrets backed up in `league-cluster-backup-20261218/` |
-| Database schema | `league-be/db/migrations` | ✅ In the existing database |
-| App release | Helm `league-service` | ⬜ Not deployed (no cluster) |
-| Monitoring (optional) | Grafana, syncer, Alloy, cloudflared | ⬜ Not deployed; Grafana disk snapshot `grafana-league-20261218` kept |
+Made by: **Pre-flight** — by hand, before `make tf-apply` (Steps 1–3) · **Terraform** — `make tf-apply
+STACK=league` (Step 4) · **Manual** — by hand, after the apply (Steps 5–12).
+
+| Resource | Name | Made by | Status |
+| --- | --- | --- | --- |
+| Terraform state bucket | `gs://league-tfstate` | Pre-flight (Step 1) | 🟡 Exists, holds the league state. **Versioning still off**: run Step 1's `--versioning` line |
+| Global static IP | `league-service-ip` | Terraform | ✅ Exists (`136.110.139.203`), kept through the rebuild, in Terraform state |
+| Artifact Registry | `league-repository` | Terraform | ✅ Exists with its images, kept through the rebuild, in Terraform state |
+| Cloud SQL instance + database | `league-app-instance` / `league-backend` | Terraform | ✅ Created new (`db-g1-small`, running). Database is **empty** |
+| GKE cluster + spot node pool | `league-cluster` / `default-pool` | Terraform | ✅ Created new, running |
+| App identity (Cloud SQL) | GSA `league-sql` ↔ KSA `league/league-service` | Terraform | ✅ GSA + IAM created new, in Terraform state |
+| CI identity | WIF `league-github-pool/league-github`, GSAs `league-builder`, `league-deployer` | Terraform | ✅ Pool + provider kept; GSAs + IAM created new. All in Terraform state |
+| Grafana identities | GSAs `grafana-gmp-syncer`, `grafana-logs-reader` | Terraform | ✅ GSAs + IAM created new, in Terraform state |
+| Cloudflare DNS + SSL | A `be.mvip-league.com` → static IP; SSL Full (strict); Always HTTPS | Manual (Step 6) | ✅ Live, made in the dashboard. Still valid: the static IP was kept |
+| `postgres` password | — | Manual (Step 5) | ⬜ Not set on the new instance |
+| Origin certificate, OAuth client | Cloudflare Origin CA; Google OAuth web client | Manual (Step 6) | ✅ Exist; certificate backed up |
+| Container image | `league-service:<tag>` | Manual (Step 7): push a tag, league-be CI builds it | ✅ `0.13.0` pinned in `helm/values/league.yaml`, digest matches the registry. league-be's `release.yaml` not yet switched to `league-builder` |
+| Namespace, Secrets, deployer RBAC | `league`, `league-service-secrets`, `league-service-origin-tls`, Role `league-deployer` | Manual (Step 8) | ⬜ Not on the new cluster; Secrets backed up in `league-cluster-backup-20261218/` (its `DB_PASSWORD` is the old instance's) |
+| Database schema | `league-be/db/migrations` | Manual (Step 9) | ⬜ Not run on the new database |
+| App release | Helm `league-service` | Manual (Step 10), then CI on master (Step 11) | ⬜ Not deployed |
+| Monitoring (optional) | Grafana, syncer, Alloy, cloudflared | Manual (Step 12) | ⬜ Not deployed; `cloudflared-token`, `alloy-loki` Secrets backed up; Grafana disk snapshot `grafana-league-20261218` kept |
 
 Secret values (DB password, keys, tokens, certificates) are never put in Terraform or git.
 
@@ -53,13 +57,12 @@ the project. Check every row before the first apply.
 | --- | --- | --- | --- | --- |
 | 1 | GCP project `vincent-mini-apps-project`, billing linked | Every resource; GKE, Cloud SQL and the static IP refuse to create without billing | By hand | `gcloud billing projects describe $PROJECT_ID --format='value(billingEnabled)'` → `True` |
 | 2 | APIs enabled: `container`, `sqladmin`, `compute`, `artifactregistry`, `iam`, `iamcredentials`, `sts`, `cloudresourcemanager`, `dataplex` | Each resource type calls its API; `dataplex` because `sql.tf` sets `enable_dataplex_integration` | Step 1 | `gcloud services list --enabled --format='value(config.name)'` lists all nine |
-| 3 | State bucket `gs://vincent-mini-apps-tfstate`, versioned | `backend.tf`: `terraform init` fails without it. Never in Terraform, so a stack can't destroy its own state | Step 1 | `gcloud storage buckets describe gs://vincent-mini-apps-tfstate --format='value(versioning_enabled)'` → `True` |
+| 3 | State bucket `gs://league-tfstate`, versioned | `backend.tf`: `terraform init` fails without it. Never in Terraform, so a stack can't destroy its own state | Step 1 | `gcloud storage buckets describe gs://league-tfstate --format='value(versioning_enabled)'` → `True` |
 | 4 | Your Application Default Credentials, as a project Owner | `providers.tf` authenticates with ADC, never a key file | Step 1 | `gcloud auth application-default print-access-token >/dev/null && echo ok` |
 | 5 | `default` VPC with a subnet in `asia-southeast1` | `cluster.tf` names no network, so the cluster lands on `default` | Comes with the Compute API, unless an org policy or someone deleted it | `gcloud compute networks subnets list --network=default --filter='region:asia-southeast1'` shows one subnet |
 | 6 | Default Compute Engine service account, enabled | The node pool runs as it (`cluster.tf` sets no `service_account`) | Comes with the Compute API | `gcloud iam service-accounts describe 225614846438-compute@developer.gserviceaccount.com --format='value(disabled)'` → empty |
 | 7 | `terraform/league/terraform.tfvars` with `authorized_cidrs` | The variable has no default; plan stops and asks | Step 3 (git-ignored) | `grep -c authorized_cidrs terraform/league/terraform.tfvars` → `1` |
-| 8 | `imports.tf` removed | From zero there's nothing to import, and importing a missing object fails | Step 3 | `ls terraform/league/imports.tf` → `No such file` |
-| 9 | Names free: `league-app-instance`, `league-github-pool` | Both stay reserved after deletion | Time, or a rename | See the table below |
+| 8 | Names free: `league-app-instance`, `league-github-pool` | Both stay reserved after deletion | Time, or a rename | See the table below |
 
 Terraform creates everything else: the cluster and node pool, the Cloud SQL instance and
 database, the static IP, the registry, every GSA and IAM binding, and the WIF pool. What it
@@ -82,11 +85,13 @@ stack, so only that stack needs the token.
 **Shell setup.** Run this in every shell used below:
 
 ```bash
-export PROJECT_ID=vincent-mini-apps-project REGION=asia-southeast1 ZONE=asia-southeast1-a
-export SECRETS=~/league-secrets          # outside the repo
-mkdir -p $SECRETS && chmod 700 $SECRETS
 cd <path>/cloud-infrastructure
+export PROJECT_ID=vincent-mini-apps-project REGION=asia-southeast1 ZONE=asia-southeast1-a
+export SECRETS=$PWD/secrets              # git-ignored (.gitignore: /secrets/)
+mkdir -p $SECRETS && chmod 700 $SECRETS
 ```
+
+✅ `git check-ignore -q secrets/x && echo ignored` → `ignored`. Check before the first secret lands there.
 
 Copy every secret generated below into a password manager as soon as it exists.
 
@@ -106,31 +111,40 @@ gcloud services enable container.googleapis.com sqladmin.googleapis.com compute.
   cloudresourcemanager.googleapis.com monitoring.googleapis.com logging.googleapis.com \
   dataplex.googleapis.com
 
-gcloud storage buckets create gs://vincent-mini-apps-tfstate --location=$REGION --uniform-bucket-level-access
-gcloud storage buckets update gs://vincent-mini-apps-tfstate --versioning
+gcloud storage buckets create gs://league-tfstate --location=$REGION --uniform-bucket-level-access
+gcloud storage buckets update gs://league-tfstate --versioning
 ```
 
-✅ `gcloud storage buckets describe gs://vincent-mini-apps-tfstate --format='value(versioning_enabled)'` → `True`
+✅ `gcloud storage buckets describe gs://league-tfstate --format='value(versioning_enabled)'` → `True`
 
 ### Step 2 — Cloudflare: check the zone
 
-Nothing to create yet. The DNS record needs the static IP, which Step 4 creates. Make sure the
-zone is ready for Step 6:
+Nothing to create. The static IP `league-service-ip` is kept across rebuilds (`prevent_destroy`,
+already in Terraform state), so the `be` record made for it stays valid while the cluster is gone.
+This step only checks that nothing else gets in its way:
 
 1. The zone serving `be.mvip-league.com` shows **Active** on its Overview page, so the domain's
    nameservers point at Cloudflare.
-2. **DNS → Records:** delete any old `be` A record. Step 6 makes a fresh one, and two records would
-   split traffic between them.
+2. **DNS → Records:** look only at records whose name is exactly `be` (shown as
+   `be.mvip-league.com`). Leave every other record alone: the apex and `www` CNAMEs serve the
+   Vercel frontend, and `monitoring` is Grafana's tunnel.
+   - **One `A be` record whose content is the static IP** (below, `136.110.139.203` today): keep it.
+     Deleting it only takes the site down until Step 6 adds it back.
+   - **An `A be` record pointing anywhere else:** delete it. Two A records would split traffic
+     between them.
+   - **An `AAAA be` or `CNAME be` record:** delete it. An AAAA sends IPv6 visitors elsewhere, and a
+     CNAME blocks the A record.
 
-✅ `dig +short NS mvip-league.com` lists only `*.ns.cloudflare.com` servers.
+```bash
+gcloud compute addresses describe league-service-ip --global --format='value(address)'
+```
+
+✅ `dig +short NS mvip-league.com` lists only `*.ns.cloudflare.com` servers, and the zone has
+exactly one `be` record: `A` → the address above, Proxied.
 
 ### Step 3 — Repo: prepare Terraform for a fresh build
 
-There's nothing to import from zero, and importing a missing object fails.
-
 ```bash
-rm terraform/league/imports.tf
-
 cat > terraform/league/terraform.tfvars <<EOF
 authorized_cidrs = ["$(curl -4s https://ifconfig.me)/32"]
 EOF
@@ -172,9 +186,10 @@ printf '%s' "$DB_PASSWORD" > $SECRETS/db-password && chmod 600 $SECRETS/db-passw
 
 ### Step 6 — Cloudflare edge, origin certificate and OAuth client
 
-1. **Cloudflare, in the `be.mvip-league.com` zone.** These are by hand, not in Terraform (§2):
-   - **DNS → Records → Add record:** type `A`, name `be`, IPv4 = the output of
-     `terraform -chdir=terraform/league output -raw ingress_ip`, **Proxied** (orange cloud),
+1. **Cloudflare, in the `mvip-league.com` zone.** These are by hand, not in Terraform (§2):
+   - **DNS → Records:** if Step 2 kept an `A be` record, check its content equals
+     `terraform -chdir=terraform/league output -raw ingress_ip` and skip to the next bullet.
+     Otherwise **Add record:** type `A`, name `be`, IPv4 = that output, **Proxied** (orange cloud),
      TTL Auto.
    - **SSL/TLS → Overview:** encryption mode **Full (strict)**. Anything lower sends unvalidated
      traffic to the origin.
@@ -234,10 +249,11 @@ kubectl create namespace league
 ENCRYPTION_KEY=$(openssl rand -base64 32)
 printf '%s' "$ENCRYPTION_KEY" > $SECRETS/encryption-key && chmod 600 $SECRETS/encryption-key
 
+# oauth-client-id / oauth-client-secret: one value per file, from Step 6's OAuth client.
 kubectl -n league create secret generic league-service-secrets \
   --from-literal=DB_PASSWORD="$(cat $SECRETS/db-password)" \
-  --from-literal=GOOGLE_OAUTH_CLIENT_ID='<client id>' \
-  --from-literal=GOOGLE_OAUTH_CLIENT_SECRET='<client secret>' \
+  --from-literal=GOOGLE_OAUTH_CLIENT_ID="$(cat $SECRETS/oauth-client-id)" \
+  --from-literal=GOOGLE_OAUTH_CLIENT_SECRET="$(cat $SECRETS/oauth-client-secret)" \
   --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY"
 
 kubectl -n league create secret tls league-service-origin-tls \
@@ -257,7 +273,7 @@ cloud-sql-proxy vincent-mini-apps-project:asia-southeast1:league-app-instance --
 # Terminal 2
 cat > $SECRETS/prod-migrate.env <<EOF
 DB_HOST=127.0.0.1
-DB_PORT=5433
+DB_PORT=5434
 DB_USER=postgres
 DB_PASSWORD=$(cat $SECRETS/db-password)
 DB_NAME=league-backend
