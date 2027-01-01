@@ -1,5 +1,5 @@
 # Cloudflare Tunnel connector for monitoring.mvip-league.com --
-# docs/league-service/grafana-public-access.md.
+# docs/league-service/README_monitoring.md.
 # The route is set in the Cloudflare dashboard; the token comes from the
 # cloudflared-token Secret, created by hand and never committed.
 apiVersion: apps/v1

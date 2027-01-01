@@ -7,7 +7,7 @@ key.json
 
 cmd/load-secret.sh
 /league-cluster-backup*
-# $SECRETS in docs/league-service/infrastructure.md: DB password, origin
+# $SECRETS in docs/league-service/README_infrastructure.md: DB password, origin
 # certificate and key, migrate env. Never commit.
 /secrets/
 /plans

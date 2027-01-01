@@ -87,7 +87,7 @@ spec:
             - configMapRef:
                 name: {{ .Release.Name }}-config
             # Created imperatively, never by this chart -- see
-            # docs/helm-migration.md. config.Load() rejects the pod if any of
+            # docs/README_chart.md. config.Load() rejects the pod if any of
             # its four keys is empty.
             - secretRef:
                 name: {{ .Release.Name }}-secrets

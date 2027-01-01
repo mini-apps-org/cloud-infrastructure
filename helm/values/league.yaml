@@ -54,6 +54,6 @@ ingress:
   staticIpName: league-service-ip
 
 # Scraped by GMP for the Grafana dashboard -- see
-# docs/league-service/grafana.md. Turning this off stops the per-sample bill.
+# docs/league-service/README_monitoring.md. Turning this off stops the per-sample bill.
 podMonitoring:
   enabled: true

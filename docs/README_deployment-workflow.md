@@ -332,7 +332,7 @@ with `cancel-in-progress: false`, Helm pinned to `v4.3.1`.
 
 No `--create-namespace`: the Secrets step fails first on a namespace
 that does not exist, and a first-ever deploy needs its Secrets created by
-hand anyway (`docs/league-service/infrastructure.md` Step 8).
+hand anyway (`docs/league-service/README_infrastructure.md` Step 8).
 
 Every action is pinned to a commit SHA, with the tag in a comment —
 `actions/checkout` v4.4.0 and `google-github-actions/auth` v2.1.13 (same as
@@ -412,7 +412,7 @@ gcloud container clusters update vincent-cluster --zone asia-southeast1-a --enab
 ```
 
 No node restart; the existing IP endpoint and its allowlist are
-unchanged. This is the same fix `docs/cluster-creation.md` recommends for
+unchanged. This is the same fix `docs/README_cluster-creation.md` recommends for
 a rotating home IP. `use_dns_based_endpoint: true` in §8.2 then makes the
 workflow use it.
 
@@ -474,7 +474,7 @@ Rollback:
 The deploy workflow assumes each service is already a Helm release. On a
 service still applied with `kubectl apply -k`, the first CI
 `helm upgrade --install` fails with "invalid ownership metadata". Do the
-one-time adoption by hand first — `docs/helm-migration.md` §3, per
+one-time adoption by hand first — `docs/README_helm-adoption.md`, per
 service. All three caller workflows ship in this branch, and **merging it
 is itself the first CI run** (it touches `helm/mini-app-service/**`), so
 adopt all three before merging (§12 Stage 4).
@@ -491,9 +491,9 @@ in this order.
 -   [x] `helm lint` / `helm template` pass; render matches Kustomize
     except Helm labels and `checksum/config`.
 -   [x] Tooling cutover: Makefile on Helm, `quick-deploy.sh` on Helm,
-    `k8s/` removed, docs updated (`docs/helm-migration.md` §4).
--   [ ] **Live:** adopt each service into Helm (`docs/helm-migration.md`
-    §3): league → recommendations → auth. `vincent-cluster`'s node pool is
+    `k8s/` removed, docs updated (last commit with `k8s/`: `1f2535c`).
+-   [ ] **Live:** adopt each service into Helm (`docs/README_helm-adoption.md`):
+    league → recommendations → auth. `vincent-cluster`'s node pool is
     at 0 nodes as of 2026-11-17, so scale it back up before adopting those
     two, or `helm --wait` times out.
 

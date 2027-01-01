@@ -7,32 +7,32 @@ order; each one ends with a check.
 
 ## 1. What gets built
 
-Status as of 2027-01-01, after the rebuild's `make tf-apply` (`make tf-plan` → `No changes.`):
-✅ exists · 🟡 partly done · ⬜ not created.
+Current status: [README](../../README.md#status). Values: [README_platform.md](../README_platform.md).
 
-Made by: **Pre-flight** — by hand, before `make tf-apply` (Steps 1–3) · **Terraform** — `make tf-apply
-STACK=league` (Step 4) · **Manual** — by hand, after the apply (Steps 5–12).
+| Resource | Name | Made by |
+| --- | --- | --- |
+| Terraform state bucket | `gs://league-tfstate` | By hand, Step 1 |
+| Global static IP | `league-service-ip` (kept across rebuilds: `prevent_destroy`) | Terraform, Step 4 |
+| Artifact Registry | `league-repository` | Terraform |
+| Cloud SQL instance + database | `league-app-instance` / `league-backend` | Terraform |
+| GKE cluster + spot node pool | `league-cluster` / `default-pool` | Terraform |
+| App identity | GSA `league-sql` ↔ KSA `league/league-service` | Terraform |
+| CI identity | WIF `league-github-pool/league-github`; GSAs `league-builder`, `league-deployer` | Terraform |
+| Grafana identities | GSAs `grafana-gmp-syncer`, `grafana-logs-reader` | Terraform |
+| `postgres` password | — | By hand, Step 5 |
+| Cloudflare DNS + SSL, Origin certificate, OAuth client | `A be` → static IP; Full (strict); Always HTTPS | By hand, Step 6 |
+| Container image | `league-service:<tag>` | league-be CI on a tag, Step 7 |
+| Namespace, Secrets, deployer RBAC | `league`, `league-service-secrets`, `league-service-origin-tls`, Role `league-deployer` | By hand, Step 8 |
+| Database schema | `league-be/db/migrations` | By hand, Step 9 |
+| App release | Helm `league-service` | `make apply`, Step 10; then CI |
+| Monitoring (optional) | Grafana, datasource-syncer, Alloy, cloudflared | By hand, Step 12 |
 
-| Resource | Name | Made by | Status |
-| --- | --- | --- | --- |
-| Terraform state bucket | `gs://league-tfstate` | Pre-flight (Step 1) | 🟡 Exists, holds the league state. **Versioning still off**: run Step 1's `--versioning` line |
-| Global static IP | `league-service-ip` | Terraform | ✅ Exists (`136.110.139.203`), kept through the rebuild, in Terraform state |
-| Artifact Registry | `league-repository` | Terraform | ✅ Exists with its images, kept through the rebuild, in Terraform state |
-| Cloud SQL instance + database | `league-app-instance` / `league-backend` | Terraform | ✅ Created new (`db-g1-small`, running). Database is **empty** |
-| GKE cluster + spot node pool | `league-cluster` / `default-pool` | Terraform | ✅ Created new, running |
-| App identity (Cloud SQL) | GSA `league-sql` ↔ KSA `league/league-service` | Terraform | ✅ GSA + IAM created new, in Terraform state |
-| CI identity | WIF `league-github-pool/league-github`, GSAs `league-builder`, `league-deployer` | Terraform | ✅ Pool + provider kept; GSAs + IAM created new. All in Terraform state |
-| Grafana identities | GSAs `grafana-gmp-syncer`, `grafana-logs-reader` | Terraform | ✅ GSAs + IAM created new, in Terraform state |
-| Cloudflare DNS + SSL | A `be.mvip-league.com` → static IP; SSL Full (strict); Always HTTPS | Manual (Step 6) | ✅ Live, made in the dashboard. Still valid: the static IP was kept |
-| `postgres` password | — | Manual (Step 5) | ⬜ Not set on the new instance |
-| Origin certificate, OAuth client | Cloudflare Origin CA; Google OAuth web client | Manual (Step 6) | ✅ Exist; certificate backed up |
-| Container image | `league-service:<tag>` | Manual (Step 7): push a tag, league-be CI builds it | ✅ `0.13.0` pinned in `helm/values/league.yaml`, digest matches the registry. league-be's `release.yaml` not yet switched to `league-builder` |
-| Namespace, Secrets, deployer RBAC | `league`, `league-service-secrets`, `league-service-origin-tls`, Role `league-deployer` | Manual (Step 8) | ⬜ Not on the new cluster; Secrets backed up in `league-cluster-backup-20261218/` (its `DB_PASSWORD` is the old instance's) |
-| Database schema | `league-be/db/migrations` | Manual (Step 9) | ⬜ Not run on the new database |
-| App release | Helm `league-service` | Manual (Step 10), then CI on master (Step 11) | ⬜ Not deployed |
-| Monitoring (optional) | Grafana, syncer, Alloy, cloudflared | Manual (Step 12) | ⬜ Not deployed; `cloudflared-token`, `alloy-loki` Secrets backed up; Grafana disk snapshot `grafana-league-20261218` kept |
+Secret values (DB password, keys, tokens, certificates) are never put in Terraform or git. They
+live in `secrets/` (git-ignored) and a password manager.
 
-Secret values (DB password, keys, tokens, certificates) are never put in Terraform or git.
+**If the state is lost but the resources still exist**, rebuild it with import blocks:
+`terraform/league/imports.tf.txt` (git-ignored, local only) lists them with notes. Copy it to
+`imports.tf`, plan, apply, then delete `imports.tf`.
 
 ---
 
@@ -246,15 +246,15 @@ kubectl get nodes                                    # one Ready node
 
 kubectl create namespace league
 
-ENCRYPTION_KEY=$(openssl rand -base64 32)
-printf '%s' "$ENCRYPTION_KEY" > $SECRETS/encryption-key && chmod 600 $SECRETS/encryption-key
+# Generate the key once; never overwrite it (changing it logs everyone out).
+[ -s $SECRETS/encryption-key ] || (umask 077; openssl rand -base64 32 | tr -d '\n' > $SECRETS/encryption-key)
 
 # oauth-client-id / oauth-client-secret: one value per file, from Step 6's OAuth client.
 kubectl -n league create secret generic league-service-secrets \
   --from-literal=DB_PASSWORD="$(cat $SECRETS/db-password)" \
   --from-literal=GOOGLE_OAUTH_CLIENT_ID="$(cat $SECRETS/oauth-client-id)" \
   --from-literal=GOOGLE_OAUTH_CLIENT_SECRET="$(cat $SECRETS/oauth-client-secret)" \
-  --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY"
+  --from-literal=ENCRYPTION_KEY="$(cat $SECRETS/encryption-key)"
 
 kubectl -n league create secret tls league-service-origin-tls \
   --cert=$SECRETS/mvip-league-be-origin.pem --key=$SECRETS/mvip-league-be-origin.key
@@ -273,7 +273,7 @@ cloud-sql-proxy vincent-mini-apps-project:asia-southeast1:league-app-instance --
 # Terminal 2
 cat > $SECRETS/prod-migrate.env <<EOF
 DB_HOST=127.0.0.1
-DB_PORT=5434
+DB_PORT=5433
 DB_USER=postgres
 DB_PASSWORD=$(cat $SECRETS/db-password)
 DB_NAME=league-backend
@@ -315,18 +315,18 @@ BACKUP=~/league-cluster-backup-$(date +%Y%m%d); mkdir -p $BACKUP && chmod 700 $B
 for s in league-service-secrets league-service-origin-tls; do
   kubectl -n league get secret $s -o json > $BACKUP/league.$s.json
 done
+# after Step 12: the only copies of the tunnel token and the Loki write token
+for s in cloudflared-token alloy-loki; do
+  kubectl -n monitoring get secret $s -o json > $BACKUP/monitoring.$s.json
+done
 ```
 
 ✅ The **Deploy league-service** workflow is green on master.
 
 ### Step 12 — Monitoring (optional)
 
-| Do | Runbook |
-| --- | --- |
-| Install Grafana: `helm upgrade --install grafana grafana/grafana --version 10.5.15 -n monitoring --create-namespace -f helm/monitoring/grafana-values.yaml` | [grafana.md §3–4](grafana.md#3-install-grafana) |
-| GMP data source + datasource-syncer | [grafana.md §5](grafana.md#5-gmp-data-source-and-syncer) |
-| Cloudflare Access + tunnel + `cloudflared` for `monitoring.mvip-league.com` | [grafana-public-access.md](grafana-public-access.md) |
-| Grafana Cloud Loki + Alloy (`grafana/alloy` 1.15.0) | [grafana-loki.md](grafana-loki.md) |
+Follow [README_monitoring.md](README_monitoring.md): Grafana with the GMP and Cloud Logging data
+sources, Cloudflare Access and a tunnel for `monitoring.mvip-league.com`, then Loki through Alloy.
 
 ✅ `curl -sI https://monitoring.mvip-league.com` → `302` to Cloudflare Access.
 
