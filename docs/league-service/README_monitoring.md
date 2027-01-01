@@ -32,6 +32,34 @@ All are created by hand and never in git. Back them up after setup
 | `alloy-loki` | `LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD` (write token) | Grafana Cloud, step 6 |
 | — (in Grafana's data sources) | GMP data source UID, `glsa_…` syncer token, Loki read token | Steps 2 and 6 |
 
+## Checklist
+
+Everything the setup leaves behind, in install order. Run down it after a setup, a cluster
+rebuild or a restore; the first ❌ is where to resume. Rows marked *UI* can't be checked from
+kubectl.
+
+| § | Prerequisite | Check | Expected |
+| --- | --- | --- | --- |
+| — | kubectl on `league-cluster` | `kubectl config current-context` | ends in `_league-cluster` |
+| — | Both GSAs exist (Terraform) | `terraform -chdir=terraform/league output -raw grafana_gmp_syncer_gsa` | `grafana-gmp-syncer@…` |
+| 1 | Grafana's disk | `kubectl -n monitoring get pvc grafana -o jsonpath='{.status.phase} {.spec.storageClassName}'` | `Bound standard` |
+| 1 | Grafana running | `kubectl -n monitoring get deploy grafana -o jsonpath='{.status.readyReplicas}'` | `1` |
+| 1 | Logs reader identity (Helm) | `kubectl -n monitoring get sa grafana -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}'` | `grafana-logs-reader@…` |
+| 1 | Metrics syncer identity (by hand) | `kubectl -n monitoring get sa default -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}'` | `grafana-gmp-syncer@…` |
+| 1 | Admin password changed | *UI*: log in with the Secret's password | rejected |
+| 2 | `GMP` data source, `datasource-syncer` token | *UI*: **Connections → Data sources** | `GMP` (Default), `Cloud Logging` |
+| 2 | Syncer working | `kubectl -n monitoring get cronjob datasource-syncer -o jsonpath='{.status.lastSuccessfulTime}'` | a time under 10 minutes ago; empty means every run failed |
+| 2 | Scrape on the metrics port | `kubectl -n league get podmonitoring league-service -o jsonpath='{.spec.endpoints[0].port}'` | `metrics`; `http` means `metricsPort` is missing |
+| 2 | Metrics reach Grafana | *UI*: **Explore → GMP → `up{namespace="league"}`** | `1` |
+| 3 | Access application and `grafana-admins` policy | `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://monitoring.mvip-league.com` | `302` to `…cloudflareaccess.com` |
+| 4 | Tunnel token | `kubectl -n monitoring get secret cloudflared-token -o jsonpath='{.data.token}' \| base64 -d \| wc -c` | 180+ |
+| 4 | Connector up | `kubectl -n monitoring logs deploy/cloudflared \| grep -ci 'registered tunnel connection'` | 1 or more |
+| 4 | Published route | *UI*: log in through Access in a browser | Grafana's login page, not Cloudflare error 1033 |
+| 5 | Dashboard | *UI*: **Dashboards → league** | dashboard present, JSON exported to git |
+| 6 | Loki write token (optional) | `kubectl -n monitoring get secret alloy-loki -o name` | `secret/alloy-loki` |
+| 6 | Alloy pushing (optional) | `kubectl -n monitoring logs deploy/alloy \| grep -c 'tailer running'` | 1 or more |
+| 6 | `league-loki` data source (optional) | *UI*: **Explore → league-loki** | log lines |
+
 ## 1. Install Grafana
 
 The GSAs `grafana-gmp-syncer` (reads metrics, KSA `monitoring/default`) and
@@ -52,21 +80,107 @@ kubectl -n monitoring port-forward svc/grafana 3000:80        # http://localhost
 Change the admin password right away (**Profile → Change password**). It's the second gate behind
 Cloudflare Access.
 
-## 2. GMP data source
+### Opening the UI
 
-GMP needs a Google token that expires hourly. The datasource-syncer CronJob refreshes it every
-10 minutes.
+| When | How |
+| --- | --- |
+| Before §4 (no tunnel yet) | `kubectl -n monitoring port-forward svc/grafana 3000:80`, keep it running, open `http://localhost:3000` |
+| After §4 | `https://monitoring.mvip-league.com`, one-time PIN by email, then Grafana's login |
 
-1. **Connections → Data sources → Add → Prometheus.** Name `GMP`, **Default** on, URL
-   `https://monitoring.googleapis.com/v1/projects/vincent-mini-apps-project/location/global/prometheus`.
-   Save without testing, and copy the UID from the address bar (`…/datasources/edit/<UID>`).
-2. **Administration → Service accounts → Add**: `datasource-syncer`, role Admin. Add a token with
-   no expiry and copy the `glsa_…` value.
-3. Deploy the syncer:
+Log in as `admin` with the password from the `grafana` Secret:
 
 ```bash
-DATASOURCE_UIDS=<UID> GRAFANA_API_TOKEN=<glsa_…> GRAFANA_API_ENDPOINT=http://grafana.monitoring.svc:80
+kubectl get secret --namespace monitoring grafana -o jsonpath="{.data.admin-password}" | base64 --decode ; echo
+```
+
+This is the chart's generated password. It stops working once you change the password in Grafana,
+and a reinstall that recreates the PVC generates a new one.
+
+The port-forward goes through the Kubernetes API, not Cloudflare, so it also works when the tunnel
+is down. Links Grafana generates (invites, shares) use `root_url`, the public address.
+
+### Grafana stays `Pending`: the disk was never created
+
+Grafana keeps its database on a 1Gi PVC. If GCP can't create the disk, the pod waits forever.
+
+```bash
+kubectl -n monitoring get pvc grafana                                   # STATUS Pending
+kubectl -n monitoring describe pvc grafana | sed -n '/Events:/,$p' | tail -3
+```
+
+`ZONE_RESOURCE_POOL_EXHAUSTED` means that disk type has no capacity in `asia-southeast1-a` right
+now. Your config is fine; either wait, or switch the disk type. A PVC's class is immutable, so
+switching means deleting the PVC and reinstalling:
+
+1. Check the PVC is **`Pending`**. A `Bound` PVC holds Grafana's data source, tokens and
+   dashboards: stop here and don't delete it.
+2. Set `persistence.storageClassName` in `helm/monitoring/grafana-values.yaml`. It is `standard`
+   (pd-standard, HDD); if that pool is exhausted too, try `premium-rwo` (SSD).
+   `kubectl get storageclass` lists the options.
+3. Remove the release and the stuck PVC, then install again:
+
+   ```bash
+   helm -n monitoring uninstall grafana --wait
+   kubectl -n monitoring delete pvc grafana
+   helm upgrade --install grafana grafana/grafana --version 10.5.15 \
+     -n monitoring -f helm/monitoring/grafana-values.yaml
+   ```
+4. Wait for the disk, then the pod:
+
+   ```bash
+   kubectl -n monitoring wait --for=jsonpath='{.status.phase}'=Bound pvc/grafana --timeout=300s
+   kubectl -n monitoring rollout status deploy/grafana --timeout=300s
+   kubectl -n monitoring get pvc grafana -o jsonpath='{.spec.storageClassName}'; echo   # standard
+   ```
+
+The admin password is regenerated. Read it and change it as above. Still `Pending` after 5
+minutes: run the `describe` again; the same error means this pool is exhausted too (back to
+step 2, or wait).
+
+## 2. GMP data source
+
+GMP (Google Cloud Managed Service for Prometheus) stores league's metrics. There's no Prometheus
+server in the cluster: GKE's built-in collectors scrape what a `PodMonitoring` names, Google
+stores the samples (billed per sample), and Grafana queries them with PromQL through a Prometheus
+data source.
+
+| Piece | Where |
+| --- | --- |
+| Scrape config (`PodMonitoring`) | `podMonitoring.enabled` + `metricsPort` in `helm/values/league.yaml` |
+| Collector | Built into GKE, nothing to install |
+| Query endpoint | `monitoring.googleapis.com/…/prometheus`, the `GMP` data source's URL |
+| Auth for queries | datasource-syncer, below |
+
+The endpoint is a Google API, so every query needs a Google access token, which expires hourly and
+Grafana can't renew. The datasource-syncer CronJob mints one every 10 minutes as
+`grafana-gmp-syncer` and writes it into the data source through Grafana's API (the `glsa_…`
+token). It runs as KSA `monitoring/default`, so the `default` annotation from §1 must exist first:
+
+```bash
+kubectl -n monitoring get sa default -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}'; echo
+```
+
+Do the UI steps with the UI open ([Opening the UI](#opening-the-ui)):
+
+1. **☰ → Connections → Data sources → Add new data source → Prometheus.** Name `GMP`,
+   **Default** on, **Prometheus server URL**
+   `https://monitoring.googleapis.com/v1/projects/vincent-mini-apps-project/location/global/prometheus`.
+   Save; the test fails until the syncer has run, which is expected. Copy the UID from the address
+   bar (`…/datasources/edit/<UID>`).
+2. **☰ → Administration → Users and access → Service accounts → Add service account**:
+   `datasource-syncer`, role Admin. **Add service account token**, no expiration, and copy the
+   `glsa_…` value: it's shown once.
+3. Deploy the syncer. One variable per line, and the token through `read -rs` (kept out of shell
+   history): pasting several `A=… B=…` on one line can lose a space and merge two values, which
+   shows up as `--grafana-api-endpoint must be set`.
+
+```bash
+DATASOURCE_UIDS=<UID>
+read -rs GRAFANA_API_TOKEN                 # paste only the glsa_… token, then Enter
+GRAFANA_API_ENDPOINT=http://grafana.monitoring.svc:80
 PROJECT_ID=vincent-mini-apps-project
+echo "${#GRAFANA_API_TOKEN}"               # prints the length only: 46 for a glsa_ token
+
 curl -s https://raw.githubusercontent.com/GoogleCloudPlatform/prometheus-engine/v0.17.2/cmd/datasource-syncer/datasource-syncer.yaml \
   | sed 's|$DATASOURCE_UIDS|'"$DATASOURCE_UIDS"'|; s|$GRAFANA_API_ENDPOINT|'"$GRAFANA_API_ENDPOINT"'|; s|$GRAFANA_API_TOKEN|'"$GRAFANA_API_TOKEN"'|; s|$PROJECT_ID|'"$PROJECT_ID"'|;' \
   | kubectl -n monitoring apply -f -
@@ -74,7 +188,26 @@ kubectl -n monitoring wait --for=condition=complete job/datasource-syncer-init -
   && kubectl -n monitoring logs job/datasource-syncer-init      # "Updated Grafana data source uids"
 ```
 
-The endpoint is the Service port 80, not Grafana's 3000.
+The endpoint is the Service port 80, not Grafana's 3000, and not your `localhost:3000`: the
+syncer runs inside the cluster.
+
+| `datasource-syncer-init` log shows | Cause |
+| --- | --- |
+| A Google permission / token error | `default` KSA not annotated, or annotated with the wrong GSA |
+| `401` from Grafana | Wrong or revoked `glsa_…` token |
+| An error naming the UID | `DATASOURCE_UIDS` isn't the `GMP` data source's UID |
+| `--grafana-api-endpoint must be set` | Variables merged on paste; the token arg ends in `=http://…` |
+
+To redeploy with new values, delete both first (a Job's spec can't change in place), then rerun
+step 3:
+
+```bash
+kubectl -n monitoring delete job datasource-syncer-init --ignore-not-found
+kubectl -n monitoring delete cronjob datasource-syncer --ignore-not-found
+```
+
+A token that ended up in a broken manifest or a log is exposed: delete it under **Service accounts
+→ datasource-syncer** and create a new one.
 
 **Scraping.** `podMonitoring.enabled: true` in `helm/values/league.yaml` creates the scrape. league-be
 serves `/metrics` on **9091**, not the API port, so the values file also needs `metricsPort: 9091`.
@@ -114,6 +247,20 @@ Grafana's login page.
 
 After replacing the token: `kubectl -n monitoring rollout restart deploy/cloudflared`.
 
+**After a cluster rebuild.** The tunnel, its route and DNS live in Cloudflare and survive; only
+the connector ran in the cluster, so Cloudflare shows `league-cluster-grafana` as down. Skip steps
+1 and 3 and restore the token from the Step 11 backup (or copy it again from the tunnel's
+**Configure** page: same tunnel, same token):
+
+```bash
+kubectl apply -f <backup-dir>/monitoring.cloudflared-token.json
+kubectl -n monitoring apply -f helm/monitoring/cloudflared.yaml
+kubectl -n monitoring logs deploy/cloudflared | grep -i 'registered tunnel connection'
+```
+
+The same holds for §3: the Access application and policy are in Cloudflare; reuse them, and don't
+add a second application for the same hostname.
+
 ## 5. Dashboard
 
 **Dashboards → New**, in a folder `league`. Variables (data source GMP, **Label values**, metric
@@ -141,35 +288,92 @@ Add a **Logs** panel on Cloud Logging with the base filter from
 Loki adds LogQL and **Logs Drilldown** on top of Cloud Logging, which keeps working. Loki runs on
 Grafana Cloud's free tier; only Alloy (one 64Mi pod) runs in the cluster.
 
-**Values.** From the Grafana Cloud stack → **Loki → Details**, take the **URL**
-(`https://logs-prod-NNN.grafana.net`) and the **User** (the Loki user, not the Prometheus user,
-org ID or stack ID). Under **Security → Access Policies**, in that stack's realm, create two
-policies, each with one token: `league-logs-write` (`logs:write`, for Alloy) and
-`league-logs-read` (`logs:read`, for Grafana). Tokens are shown once and aren't interchangeable.
+**Values.** These come from the **Grafana Cloud Portal** at `grafana.com`, not from your own
+Grafana. "Grafana" here means two things: the Cloud Portal holds Loki's URL, user and tokens; your
+Grafana (port-forward or `monitoring.mvip-league.com`) only gets the data source in step 4.
 
-**Alloy:**
+1. Sign in at `https://grafana.com`, then **My Account** (`https://grafana.com/profile/org`).
+2. Open your stack (`<name>.grafana.net`) → on the **Loki** card, **Details**.
+3. Take the **URL** (`https://logs-prod-NNN.grafana.net`) and the **User** (a number: the Loki
+   user, not the Prometheus user, org ID or stack ID).
+4. Left menu **Security → Access Policies**, realm set to that stack. Create two policies, each
+   with one token: `league-logs-write` (`logs:write`, for Alloy) and `league-logs-read`
+   (`logs:read`, for Grafana). Tokens are shown once and aren't interchangeable. To replace a
+   token later, **Add token** on the existing policy.
+
+| You're on | Is it right? |
+| --- | --- |
+| Cards for Grafana / Prometheus / Loki with **Details** buttons | ✅ Cloud Portal, stack page |
+| A Grafana UI (**Explore**, **Dashboards**) at `<name>.grafana.net` | ❌ the stack's hosted Grafana; go back to `grafana.com` |
+| A Grafana UI at `localhost:3000` or `monitoring.mvip-league.com` | ❌ your own Grafana; only for step 4 |
+
+After a rebuild you only need the portal for a new read token: the URL and user are in the
+restored `alloy-loki` Secret (`LOKI_URL` without `/loki/api/v1/push`, and `LOKI_USERNAME`).
+
+The two tokens end up in different places, so a backup restores only one of them:
+
+| Side | Token | Stored in | In the Step 11 backup |
+| --- | --- | --- | --- |
+| Alloy → Loki (write) | `league-logs-write` | Secret `alloy-loki` | ✅ `monitoring.alloy-loki.json` |
+| Grafana → Loki (read) | `league-logs-read` | Grafana's database (the PVC) | ❌ lost with the PVC: reuse a saved copy, or add a new token to the policy |
+
+**1. Write Secret.** Create it, or restore it after a rebuild:
 
 ```bash
+# first setup
 read -r LOKI_USER; read -rs LOKI_TOKEN                 # the WRITE token
 LOKI_URL=https://logs-prod-NNN.grafana.net/loki/api/v1/push
 kubectl -n monitoring create secret generic alloy-loki --from-literal=LOKI_URL="$LOKI_URL" \
   --from-literal=LOKI_USERNAME="$LOKI_USER" --from-literal=LOKI_PASSWORD="$LOKI_TOKEN"
 
-# test push: 204 = OK, 401 = wrong user/token, 403 = that's the read token
+# or, after a rebuild
+kubectl apply -f <backup-dir>/monitoring.alloy-loki.json
+```
+
+**2. Test push.** Reads the values back from the Secret, so it tests what Alloy will use:
+
+```bash
+LOKI_URL=$(kubectl -n monitoring get secret alloy-loki -o jsonpath='{.data.LOKI_URL}' | base64 --decode)
+LOKI_USER=$(kubectl -n monitoring get secret alloy-loki -o jsonpath='{.data.LOKI_USERNAME}' | base64 --decode)
+LOKI_TOKEN=$(kubectl -n monitoring get secret alloy-loki -o jsonpath='{.data.LOKI_PASSWORD}' | base64 --decode)
+
+# 204 = OK, 401 = wrong user/token or revoked, 403 = that's the read token
 curl -s -o /dev/null -w '%{http_code}\n' -u "$LOKI_USER:$LOKI_TOKEN" -H 'Content-Type: application/json' \
   -X POST "$LOKI_URL" -d "{\"streams\":[{\"stream\":{\"job\":\"test\"},\"values\":[[\"$(date +%s)000000000\",\"hello\"]]}]}"
+```
 
+On `401` with a restored Secret, the token was revoked: add a new token to `league-logs-write`,
+`kubectl -n monitoring delete secret alloy-loki`, and create it again as in the first-setup block.
+
+**3. Alloy.** Only after the test returns `204`; it drops what it can't push:
+
+```bash
 helm upgrade --install alloy grafana/alloy --version 1.15.0 -n monitoring -f helm/monitoring/alloy-values.yaml
+kubectl -n monitoring rollout status deploy/alloy
 kubectl -n monitoring logs deploy/alloy | grep 'tailer running'        # one line per container
 ```
 
-Install Alloy only after the test returns 204; it drops what it can't push. Alloy runs as one
-Deployment that reads pod logs in `league` through the Kubernetes API, parses JSON, and labels
-each line with `cluster`, `namespace`, `app`, `job`, `container`, `pod` and `level`.
+Alloy runs as one Deployment that reads pod logs in `league` through the Kubernetes API, parses
+JSON, and labels each line with `cluster`, `namespace`, `app`, `job`, `container`, `pod` and
+`level`.
 
-**Grafana:** **Data sources → Add → Loki**, name `league-loki`, URL without a path
-(`https://logs-prod-NNN.grafana.net`), Basic auth with the Loki user and the **read** token.
-Keep exactly one Loki data source; an empty second one fails with `unsupported protocol scheme ""`.
+**4. Grafana data source.** With the UI open ([Opening the UI](#opening-the-ui)):
+
+1. **☰ → Connections → Data sources → Add new data source → Loki.** Name `league-loki`.
+2. **URL** without a path: `https://logs-prod-NNN.grafana.net`, not `…/loki/api/v1/push`.
+3. **Authentication → Basic authentication**: user is the same Loki user as in `alloy-loki`
+   (`echo $LOKI_USER` from step 2), password is the **read** token.
+4. **Save & test** succeeds.
+
+Keep exactly one Loki data source.
+
+**5. Check.** **☰ → Explore → `league-loki`**, query
+`{job="league/league-service", container="league-service"}`. league logs only failed requests, so a
+quiet service shows nothing; make one:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://be.mvip-league.com/api/v1/does-not-exist   # 404 → a WARN line
+```
 
 **Query.** Always select the app container; `job` alone also matches the proxy sidecar:
 
@@ -192,7 +396,9 @@ Another namespace must be added to **both** `rbac.namespaces` and `namespaces { 
 | `status=401 … invalid token` | Wrong user or write token, or a token from another stack |
 | `status=403` | The read token is stored in `alloy-loki` |
 | `pods is forbidden` | Namespace in discovery but not in `rbac.namespaces` |
+| Data source test `401` | Wrong user, or the write token used for reading |
 | Empty label browser, test passes | Alloy isn't pushing yet |
+| `unsupported protocol scheme ""` | A second, empty Loki data source exists; delete it |
 
 ## Removing it
 

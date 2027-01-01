@@ -43,6 +43,9 @@ KSA are `<svc>-service`. Edge and HTTPS problems: [README_edge.md](README_edge.m
 - **A crashlooping old pod** still holds its CPU request and can block the new one.
 - **`NotTriggerScaleUp`** → the autoscaler has declined. Nothing will rescue the pod. Add capacity
   or lower requests.
+- **`binding volumes: context deadline exceeded`, PVC `Pending` with `ZONE_RESOURCE_POOL_EXHAUSTED`**
+  → GCP has no capacity for that disk type in the zone. Wait, or change the storage class:
+  [README_monitoring.md](league-service/README_monitoring.md#grafana-stays-pending-the-disk-was-never-created).
 - **Rollout stuck with `maxUnavailable: 0`** → two copies don't fit. Use `1/0`
   ([README_platform.md](README_platform.md#clusters)).
 
