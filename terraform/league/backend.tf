@@ -3,7 +3,7 @@
 # state write.
 terraform {
   backend "gcs" {
-    bucket = "vincent-mini-apps-tfstate"
+    bucket = "league-tfstate"
     prefix = "league"
   }
 }

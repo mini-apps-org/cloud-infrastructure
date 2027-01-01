@@ -109,7 +109,7 @@ created with `gcloud`.
 
 | | |
 | --- | --- |
-| State | `gs://vincent-mini-apps-tfstate`, prefixes `league` and `shared`. Created by hand, versioned |
+| State | `gs://league-tfstate` (prefix `league`) and `gs://vincent-mini-apps-tfstate` (prefix `shared`). Created by hand, versioned |
 | Credentials | Application Default Credentials of the `personal` gcloud configuration. No key files |
 | Commands | `make tf-init` / `tf-plan` / `tf-apply STACK=league` |
 | Who applies | You, locally. CI only runs `fmt` and `validate`, with no credentials |
