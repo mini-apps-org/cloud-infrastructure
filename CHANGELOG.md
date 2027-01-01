@@ -1,3 +1,7 @@
+# 2026-01-01
+
+- feat(league): deploy tag `0.15.0`
+
 # 2026-12-31
 
 - feat(terraform): manage league's cloud resources in `terraform/league` (cluster, Cloud SQL, static IP, registry, IAM), state in GCS
