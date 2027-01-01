@@ -10,9 +10,12 @@ resources:
     memory: 256Mi
 
 # Dashboards, data sources and tokens live in Grafana's database on this disk.
+# `standard` is pd-standard (HDD): the default standard-rwo (pd-balanced) hit
+# ZONE_RESOURCE_POOL_EXHAUSTED in asia-southeast1-a. HDD is plenty for Grafana's SQLite.
 persistence:
   enabled: true
   size: 1Gi
+  storageClassName: standard
 
 # Public URL behind Cloudflare Tunnel + Access -- docs/league-service/README_monitoring.md.
 grafana.ini:
