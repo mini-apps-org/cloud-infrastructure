@@ -61,7 +61,7 @@ A failed request, as stored:
 Things to know before searching:
 
 - **Only failed requests are logged.** There is no access log: a `200` leaves no line. For
-  request counts and latency use the metrics in [grafana.md §8](grafana.md#8-build-the-dashboard).
+  request counts and latency use the metrics in [README_monitoring.md §5](README_monitoring.md#5-dashboard).
 - **4xx is `WARNING`, 5xx is `ERROR`** (`handler/error.go`). So `severity>=ERROR` means *our* bugs;
   `severity>=WARNING` also includes callers' mistakes such as a missing cookie.
 - **The message is `msg`, not `message`.** Cloud Logging only uses `message` for the summary line,
@@ -95,7 +95,7 @@ resource.labels.container_name="league-service"
 
 **Explore → data source Cloud Logging**, project `vincent-mini-apps-project`, paste the filter into
 the query box. Grafana's time picker sets the range. Same results as the console; use it to put
-logs next to the metrics on the dashboard (Logs panel, [grafana.md §8](grafana.md#8-build-the-dashboard)).
+logs next to the metrics on the dashboard (Logs panel, [README_monitoring.md §5](README_monitoring.md#5-dashboard)).
 
 ### gcloud
 
@@ -195,4 +195,4 @@ with `image` = the tag in `helm/values/league.yaml`, and one `server: shutting d
 Then switch the filter to `severity>=ERROR` and **Stream logs** for a few minutes.
 
 A pod that crashes before it logs anything leaves nothing here — check `kubectl -n league
-describe pod` and [troubleshooting.md](../troubleshooting.md).
+describe pod` and [README_troubleshooting.md](../README_troubleshooting.md).

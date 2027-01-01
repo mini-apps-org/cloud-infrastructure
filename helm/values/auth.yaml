@@ -43,7 +43,7 @@ config:
 
   # IGNORED BY THE APP, kept only so this file documents the value. config.go
   # reads auth.google_oauth_redirect_url from the //go:embed-ed production.yaml
-  # and has no environment override. See docs/auth-service/prerequisites.md.
+  # and has no environment override. See docs/README_platform.md#environment.
   GOOGLE_OAUTH_REDIRECT_URL: "https://auth.vincentn.dev/api/v1/auth/google/callback"
 
   # TODO: the real SPA origin, before login is usable. Doubles as post-login

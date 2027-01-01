@@ -1,5 +1,5 @@
 # grafana/alloy on league-cluster: ships league's logs to Grafana Cloud Loki --
-# docs/league-service/grafana-loki.md.
+# docs/league-service/README_monitoring.md.
 
 controller:
   # -- One pod reading logs through the Kubernetes API: no hostPath mounts, no DaemonSet.

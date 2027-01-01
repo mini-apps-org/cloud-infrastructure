@@ -3,7 +3,7 @@
 # One-time GCP setup that lets .github/workflows/deploy-service.yaml deploy:
 # a deployer identity that only cloud-infrastructure's master branch can
 # impersonate, and a control-plane endpoint a GitHub-hosted runner can reach.
-# Idempotent -- safe to re-run. See deployment-workflow-context.md §9.
+# Idempotent -- safe to re-run. See docs/README_deployment-workflow.md §9.
 
 set -euo pipefail
 

@@ -1,4 +1,4 @@
-# Grafana on league-cluster (docs/league-service/grafana.md §2): one GSA reads
+# Grafana on league-cluster (docs/league-service/README_monitoring.md §1): one GSA reads
 # metrics for the data source syncer, one reads Cloud Logging for Grafana.
 
 resource "google_service_account" "grafana_gmp_syncer" {

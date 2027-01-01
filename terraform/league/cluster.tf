@@ -1,4 +1,4 @@
-# league-cluster (docs/league-service/infrastructure.md). Name, location and networking are
+# league-cluster (docs/league-service/README_infrastructure.md). Name, location and networking are
 # fixed for the cluster's life.
 
 resource "google_container_cluster" "league" {

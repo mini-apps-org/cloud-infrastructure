@@ -1,4 +1,4 @@
-# grafana/grafana on league-cluster -- docs/league-service/grafana.md.
+# grafana/grafana on league-cluster -- docs/league-service/README_monitoring.md.
 # Keep every setting here: `helm upgrade -f` drops values passed only with --set.
 
 resources:
@@ -14,7 +14,7 @@ persistence:
   enabled: true
   size: 1Gi
 
-# Public URL behind Cloudflare Tunnel + Access -- docs/league-service/grafana-public-access.md.
+# Public URL behind Cloudflare Tunnel + Access -- docs/league-service/README_monitoring.md.
 grafana.ini:
   server:
     domain: monitoring.mvip-league.com
