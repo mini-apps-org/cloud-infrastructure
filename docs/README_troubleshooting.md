@@ -129,7 +129,7 @@ KSA are `<svc>-service`. Edge and HTTPS problems: [README_edge.md](README_edge.m
   and recommendations that's `FRONTEND_URL`; league's comes from its embedded `production.yaml`
   ([README_platform.md](README_platform.md#environment)).
 - **Callback fails with no `oauth_tx` cookie** (auth) → known bug in auth-be:
-  [README_auth-service.md](README_auth-service.md#open-issues).
+  [README_auth-service.md](recommendation-service/README_auth-service.md#open-issues).
 
 ## 11. A change that does nothing
 

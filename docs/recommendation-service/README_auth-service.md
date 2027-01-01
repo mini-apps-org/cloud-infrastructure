@@ -2,8 +2,8 @@
 
 **Parked.** `vincent-cluster` and `recommendations-app-instance` have been deleted, so auth-service
 isn't running. What's kept: static IP `auth-service-ip`, `auth-repository` with its images, and
-GSA `auth-sql` with its IAM bindings. Values: [README_platform.md](README_platform.md). Chart
-fields: [README_chart.md](README_chart.md).
+GSA `auth-sql` with its IAM bindings. Values: [README_platform.md](../README_platform.md). Chart
+fields: [README_chart.md](../README_chart.md).
 
 This page rebuilds it. Steps 1–2 create what auth **and** recommendations share; do them once.
 
@@ -18,7 +18,7 @@ kubectl get nodes                                   # one Ready node
 ```
 
 The node pool is created with `GKE_METADATA` when `--workload-pool` is set. What each flag does:
-[README_cluster-creation.md](README_cluster-creation.md). The initial pool is named
+[README_cluster-creation.md](../README_cluster-creation.md). The initial pool is named
 `default-pool`; older docs and commands say `minimal-pool`.
 
 ✅ `gcloud container clusters describe vincent-cluster --zone asia-southeast1-a --format='value(workloadIdentityConfig.workloadPool)'`
@@ -92,7 +92,7 @@ make health SVC=auth                 # {"ok":true,"env":"production"}
 
 The Cloudflare `A auth` record still points at `auth-service-ip`, which was kept. The first
 deploy takes 10–15 minutes before the load balancer stops returning 502
-([README_edge.md](README_edge.md)).
+([README_edge.md](../README_edge.md)).
 
 **Verify past the health check**, which never touches the database:
 

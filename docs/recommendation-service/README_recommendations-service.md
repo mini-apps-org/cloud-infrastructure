@@ -3,7 +3,7 @@
 **Parked.** `vincent-cluster` and `recommendations-app-instance` have been deleted, so this service
 isn't running. What's kept: static IP `recommendations-service-ip`, `recommendations-repository`
 with its images, and GSA `recommendations-sql` with its IAM bindings. Values:
-[README_platform.md](README_platform.md). Chart fields: [README_chart.md](README_chart.md).
+[README_platform.md](../README_platform.md). Chart fields: [README_chart.md](../README_chart.md).
 
 It serves `GET /api/v1/health` and `GET /api/v1/places` from one table, `gm_places`.
 

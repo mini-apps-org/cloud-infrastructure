@@ -6,8 +6,8 @@ project `vincent-mini-apps-project`.
 | Service | Cluster | Public host | Docs |
 | --- | --- | --- | --- |
 | `league-service` | `league-cluster` (Terraform) | `https://be.mvip-league.com` | [build from zero](docs/league-service/README_infrastructure.md) · [monitoring](docs/league-service/README_monitoring.md) · [Cloud Logging](docs/league-service/README_cloud-logging.md) |
-| `auth-service` | `vincent-cluster` | `https://auth.vincentn.dev` | [rebuild + open issues](docs/README_auth-service.md) |
-| `recommendations-service` | `vincent-cluster` | `https://recommendations-be.vincentn.dev` | [rebuild](docs/README_recommendations-service.md) |
+| `auth-service` | `vincent-cluster` | `https://auth.vincentn.dev` | [rebuild + open issues](docs/recommendation-service/README_auth-service.md) |
+| `recommendations-service` | `vincent-cluster` | `https://recommendations-be.vincentn.dev` | [rebuild](docs/recommendation-service/README_recommendations-service.md) |
 
 ## Status
 
