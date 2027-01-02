@@ -1,3 +1,7 @@
+# 2026-01-02
+
+- feat(league): deploy tag `0.15.0`
+
 # 2026-01-01
 
 - feat(league): deploy tag `0.15.0`
